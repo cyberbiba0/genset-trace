@@ -1,0 +1,15 @@
+# If a template section already exists, append only the list item to it.
+template:
+  - use_blueprint:
+      path: genset_trace/generator_power.yaml
+      input:
+        load_sensor: sensor.example_load_power
+        solar_sensor: sensor.example_solar_power
+        battery_sensor: sensor.example_battery_power
+        grid_sensor: sensor.example_grid_power
+        charging_positive: false
+        export_positive: false
+        cutoff_w: 2000
+        correction: 1.0
+    name: Estimated generator power
+    unique_id: genset_trace_generator_power

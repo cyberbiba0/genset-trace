@@ -1,0 +1,106 @@
+"""Black-box checks for meter validation and CSV input. All rows are synthetic."""
+from contextlib import redirect_stdout, redirect_stderr
+from datetime import datetime, timedelta, timezone
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from zoneinfo import ZoneInfo
+
+from genset_trace import Sample, analyze, compare
+from genset_trace.__main__ import main, meter_from_csv, samples_from_csv
+
+UTC = timezone.utc
+START = datetime(2026, 1, 15, tzinfo=UTC)
+
+
+def hours(start, n, watts=3000):
+    return (Sample(start + timedelta(hours=h), watts, 0, 0, 0) for h in range(n))
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_filter_partial_days_and_missing_meter_dates(self):
+        report = analyze(hours(START, 25), interval_s=3600)
+        c = compare(report, {"2026-01-15": 70, "2026-01-16": 3, "2026-01-17": 2})
+        self.assertEqual((c.matched_days, c.excluded_meter_days), (1, 2))
+        self.assertEqual(c.mae_kwh, 2)
+        self.assertAlmostEqual(c.absolute_error_ratio, 2 / 70)
+
+    def test_zero_generation_and_meter_only(self):
+        report = analyze(hours(START, 48, 0), interval_s=3600)
+        c = compare(report, {"2026-01-15": 0, "2026-01-16": 4})
+        self.assertEqual((c.mae_kwh, c.positive_day_mae_kwh, c.meter_only_days), (2, 4, 1))
+
+    def test_estimate_only_and_undefined_ratio(self):
+        report = analyze(hours(START, 24), interval_s=3600)
+        c = compare(report, {"2026-01-15": 0})
+        self.assertEqual(c.estimate_only_days, 1)
+        self.assertIsNone(c.absolute_error_ratio)
+        self.assertIsNone(c.positive_day_mae_kwh)
+
+    def test_short_and_long_clock_days(self):
+        for month, day, start_hour, length in [(3, 8, 5, 23), (11, 1, 4, 25)]:
+            s = datetime(2026, month, day, start_hour, tzinfo=UTC)
+            report = analyze(hours(s, length), interval_s=3600, timezone="America/New_York")
+            c = compare(report, {s.date().isoformat(): 3 * length})
+            self.assertEqual(c.mae_kwh, 0)
+
+    def test_incomplete_data_and_invalid_meters(self):
+        report = analyze(hours(START, 16), interval_s=3600)
+        for value in (0, -1, float("nan")):
+            with self.assertRaises(ValueError):
+                compare(report, {"2026-01-15": value})
+        with self.assertRaises(ValueError):
+            meter_from_csv(io.StringIO("date,meter_kwh\n2026-01-15,2\n2026-01-15,2\n"))
+
+
+class CsvTests(unittest.TestCase):
+    header = "timestamp,load_w,solar_w,battery_w,grid_w\n"
+
+    def test_mapping_reorders_columns_and_ignores_precomputed_values(self):
+        source = io.StringIO("Time,Storage,Demand,PV,Utility,Generator\n"
+                             "2026-01-15 02:00,-3000,3000,0,0,9999\n")
+        columns = ("Time", "Demand", "PV", "Storage", "Utility")
+        row, = samples_from_csv(source, ZoneInfo("Europe/Helsinki"),
+                                local_time=True, columns=columns)
+        self.assertEqual(row.at, START)
+        self.assertEqual(analyze([row]).days[0].energy_kwh, 0.5)
+
+    def test_duplicate_mapping_rejected(self):
+        with self.assertRaises(ValueError):
+            list(samples_from_csv(io.StringIO(self.header), ZoneInfo("UTC"),
+                                  columns=["Time", "W", "PV", "W", "Grid"]))
+
+    def test_local_dst_ambiguity_is_rejected(self):
+        for stamp in ("2026-11-01 01:30", "2026-03-08 02:15"):
+            source = io.StringIO(self.header + f"{stamp},3000,0,0,0\n")
+            with self.assertRaises(ValueError):
+                list(samples_from_csv(source, ZoneInfo("America/New_York"), local_time=True))
+
+    def test_bad_csv_and_timestamps(self):
+        for data in ("a,b\n", self.header + "2026-01-01T01:00,1,2,3,4\n",
+                     self.header + "2026-01-01T01:00Z,1,2,3\n",
+                     self.header + "2026-01-01T01:00Z,a,2,3,4\n"):
+            with self.assertRaises(ValueError):
+                list(samples_from_csv(io.StringIO(data), ZoneInfo("UTC")))
+
+    def test_command_line_json_and_meter(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data, meter = Path(directory) / "input.csv", Path(directory) / "meter.csv"
+            data.write_text(self.header + "2026-01-15T00:00Z,3000,0,0,0\n", encoding="utf-8-sig")
+            meter.write_text("date,meter_kwh\n2026-01-15,72\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()) as output:
+                main([str(data), "--meter", str(meter), "--interval-s", "86400", "--json"])
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["comparison"]["mae_kwh"], 0)
+            self.assertEqual(result["runs"][0]["duration_s"], 86400)
+
+    def test_command_line_requires_explicit_local_time_zone(self):
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
+            main(["dummy.csv", "--local-time"])
+        self.assertEqual(exc.exception.code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

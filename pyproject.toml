@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "genset-trace"
+version = "0.2.0"
+description = "Estimate backup generator runtime and energy from hybrid power readings"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.scripts]
+genset-trace = "genset_trace.__main__:main"
+
+[tool.setuptools]
+packages = ["genset_trace"]

@@ -1,0 +1,96 @@
+blueprint:
+  name: Genset Trace estimated generator power
+  description: >
+    Estimate the unmetered power source in a hybrid system. Supply four
+    independent sensors in W or kW. Read-only. Do not use to start equipment.
+  domain: template
+  input:
+    load_sensor:
+      name: Load power
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    solar_sensor:
+      name: Solar power
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    battery_sensor:
+      name: Net battery power
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    grid_sensor:
+      name: Net grid power
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    charging_positive:
+      name: Positive battery readings mean charging
+      default: false
+      selector:
+        boolean: {}
+    export_positive:
+      name: Positive grid readings mean export
+      default: false
+      selector:
+        boolean: {}
+    cutoff_w:
+      name: Minimum residual to exceed
+      default: 2000
+      selector:
+        number:
+          min: 0
+          max: 1000000
+          unit_of_measurement: W
+          mode: box
+    correction:
+      name: Calibration multiplier
+      default: 1.0
+      selector:
+        number:
+          min: 0.01
+          max: 10
+          step: 0.01
+          mode: box
+variables:
+  load_id: !input load_sensor
+  solar_id: !input solar_sensor
+  battery_id: !input battery_sensor
+  grid_id: !input grid_sensor
+  flip_battery: !input charging_positive
+  flip_grid: !input export_positive
+  cutoff: !input cutoff_w
+  factor: !input correction
+sensor:
+  device_class: power
+  state_class: measurement
+  unit_of_measurement: W
+  availability: >-
+    {% set ids = [load_id, solar_id, battery_id, grid_id] %}
+    {% set check = namespace(ok = (ids | unique | list | length == 4)) %}
+    {% for entity_id in ids %}
+      {% if not is_number(states(entity_id)) or state_attr(entity_id, 'unit_of_measurement') not in ['W', 'kW'] %}
+        {% set check.ok = false %}
+      {% endif %}
+    {% endfor %}
+    {{ check.ok and is_number(cutoff) and cutoff | float(0) >= 0
+       and is_number(factor) and factor | float(0) > 0 }}
+  state: >-
+    {% macro watts(entity_id) -%}
+      {{ states(entity_id) | float(0) * (1000 if state_attr(entity_id, 'unit_of_measurement') == 'kW' else 1) }}
+    {%- endmacro %}
+    {% set demand = watts(load_id) | float(0) %}
+    {% set solar = watts(solar_id) | float(0) %}
+    {% set discharge = watts(battery_id) | float(0) * (-1 if flip_battery else 1) %}
+    {% set imported = watts(grid_id) | float(0) * (-1 if flip_grid else 1) %}
+    {% set residual = demand - solar - discharge - imported %}
+    {{ (residual * factor | float(1)) | round(2) if residual > cutoff | float(0) else 0 }}
