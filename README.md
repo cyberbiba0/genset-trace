@@ -2,9 +2,15 @@
 
 **Estimate when a backup generator ran and how much energy it supplied.** Genset Trace reads a CSV of load, solar, battery and grid power. It produces a daily summary and a list of estimated runs, including runs that cross midnight.
 
-A typical use case is a hybrid inverter with no separate generator channel. If you have a reference meter, you can compare the estimates with its daily totals. For live readings, try the [Home Assistant blueprint](home-assistant/README.md). For new data formats or fixes, see [Contributing](CONTRIBUTING.md).
+A typical use case is a hybrid inverter with no separate generator channel. If you have a reference meter, you can compare the estimates with its daily totals. For live readings, try the [Home Assistant blueprint](home-assistant/README.md).
 
 The tool runs locally. It needs Python 3.10 or newer and access to an IANA time zone database. Install the Python package `tzdata` if your system lacks one. No inverter login or cloud service is involved.
+
+## Make your first contribution
+
+[Browse beginner issues](https://github.com/michelzissa/genset-trace/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [See all requests for help](https://github.com/michelzissa/genset-trace/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Set up and test a change](CONTRIBUTING.md)
+
+You can work on the Python tool with the included sample data. You won’t need an inverter or an energy account. Pick an open issue, check that nobody is working on it and describe your approach in a comment. If you use Home Assistant, the project also needs feedback on how the blueprint behaves with real sensor update delays. Share only synthetic examples.
 
 ## Try the example
 

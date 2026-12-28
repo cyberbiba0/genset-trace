@@ -1,6 +1,18 @@
 # Contributing to Genset Trace
 
-A useful first contribution starts with a measurement problem you can reproduce. You can open an issue before writing code so we can agree on the expected result. If you have an inverter and no separate generator meter, it still helps to show a case where another source could be mistaken for a generator.
+## Start here
+
+1. Pick an [open beginner issue](https://github.com/michelzissa/genset-trace/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or a [larger task](https://github.com/michelzissa/genset-trace/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22%20-label%3A%22good%20first%20issue%22). Check the comments and linked pull requests first. Leave a short note with your plan so others can choose a different problem. If you're stuck, share a minimal example and the result you expected in the issue.
+2. [Fork the repository](https://github.com/michelzissa/genset-trace/fork), clone your fork and create a branch. Use the checks below to get a baseline before changing code.
+3. Reproduce the problem using made-up data. Add a test that catches it and make the smallest useful change. For a documentation example, run the commands exactly as printed.
+4. Open a pull request from your branch to `michelzissa/genset-trace:main`. Link the issue, explain the result and include the checks you ran. Keep discussion and follow-up changes in the same pull request.
+
+| Area | Start here | Test file |
+| --- | --- | --- |
+| CSV parsing and terminal output | [Command-line interface](genset_trace/__main__.py) | [CLI tests](tests/test_interface.py) |
+| Power balance, intervals and daily totals | [Estimator](genset_trace/__init__.py) | [Core tests](tests/test_core.py) |
+| Matching dates with a meter | [Comparison logic](genset_trace/__init__.py) | [Meter tests](tests/test_interface.py) |
+| Home Assistant | [Blueprint](home-assistant/generator_power.yaml) | [Simulated sensors](tests/test_blueprint.py) |
 
 ## Where help is most useful
 
@@ -20,6 +32,8 @@ python -m pip install Jinja2 PyYAML tzdata
 python -m unittest discover -s tests -v
 python -m genset_trace examples/hybrid.csv --timezone Europe/Helsinki --json
 ```
+
+The example should report two runs with 1.3 kWh in total and 10 minutes of unknown time. To work on just one test file, run `python -m unittest discover -s tests -p "test_interface.py" -v` and replace the filename as needed.
 
 Jinja2 and PyYAML are for the simulated blueprint tests. The command-line tool has no third-party runtime requirements on a system with time zone data.
 
